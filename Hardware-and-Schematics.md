@@ -80,13 +80,9 @@ Connect a 3-position DIP switch or 2×3 jumper block between `PD5`, `PD6`, `PD7`
 
 ### Battery Voltage Divider (`PC0` / `ADC0`)
 
-```text
-VIN (3.7V..6.0V) ---[ R8 = 330 kOhm ]---+--- PC0 / ADC0
-                                        |
-                                 [ R7 = 10 kOhm ] + [ C3 = 100 nF ]
-                                        |
-                                       GND
-```
+<p align="center">
+  <img src="images/battery_divider.svg" alt="Battery Voltage Divider Schematic (R8 330k, R7 10k, C3 100nF to PC0/ADC0)" width="620">
+</p>
 
 $$\text{VIN (mV)} = \frac{\text{ADC} \times 3300 \times (330 + 10)}{1023 \times 10}$$
 

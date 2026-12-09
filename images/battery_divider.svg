@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 380" width="620" height="380" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif">
+  <defs>
+    <style>
+      .bg { fill: #ffffff; stroke: #d0d7de; stroke-width: 1.5; rx: 10; }
+      .wire { stroke: #1f2328; stroke-width: 2.2; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+      .comp { stroke: #0969da; stroke-width: 2.4; fill: #f6f8fa; stroke-linejoin: round; }
+      .cap { stroke: #0969da; stroke-width: 3; fill: none; stroke-linecap: round; }
+      .mcu { fill: #dafbe1; stroke: #1a7f37; stroke-width: 2; rx: 6; }
+      .dot { fill: #1f2328; }
+      .port { fill: #fff8c5; stroke: #9a6700; stroke-width: 1.8; }
+      .title { font-size: 15px; font-weight: 700; fill: #1f2328; }
+      .ref { font-size: 13px; font-weight: 700; fill: #0969da; }
+      .val { font-size: 13px; font-weight: 600; fill: #1f2328; }
+      .note { font-size: 12px; fill: #57606a; }
+      .pin { font-size: 13px; font-weight: 700; fill: #1a7f37; }
+      .formula-box { fill: #f6f8fa; stroke: #d0d7de; stroke-width: 1.2; rx: 6; }
+      .formula { font-family: Consolas, Monaco, monospace; font-size: 12.5px; fill: #1f2328; }
+    </style>
+  </defs>
+
+  <!-- Card Background -->
+  <rect x="4" y="4" width="612" height="372" class="bg"/>
+  <text x="24" y="32" class="title">Divisor de Tensión de Batería (Nodo Remoto LoRa)</text>
+
+  <!-- VIN_PROT Power Bar -->
+  <line x1="150" y1="62" x2="210" y2="62" class="wire" stroke="#cf222e" stroke-width="3"/>
+  <circle cx="180" cy="62" r="4" fill="#cf222e"/>
+  <text x="180" y="52" text-anchor="middle" font-size="13" font-weight="700" fill="#cf222e">VIN_PROT (3.7 V – 6.0 V)</text>
+
+  <!-- Wire VIN to R8 -->
+  <line x1="180" y1="62" x2="180" y2="92" class="wire"/>
+
+  <!-- R8 (330 kOhm) IEC Rectangle -->
+  <rect x="166" y="92" width="28" height="68" class="comp"/>
+  <text x="154" y="122" text-anchor="end" class="ref">R8</text>
+  <text x="154" y="139" text-anchor="end" class="val">330 kΩ</text>
+
+  <!-- Wire R8 to Sense Node -->
+  <line x1="180" y1="160" x2="180" y2="215" class="wire"/>
+
+  <!-- Sense Node Junctions -->
+  <circle cx="180" cy="188" r="4.2" class="dot"/>
+  <circle cx="290" cy="188" r="4.2" class="dot"/>
+
+  <!-- Horizontal wire to C3 and MCU PC0/ADC0 -->
+  <line x1="180" y1="188" x2="405" y2="188" class="wire"/>
+
+  <!-- R7 (10 kOhm) IEC Rectangle -->
+  <rect x="166" y="215" width="28" height="68" class="comp"/>
+  <text x="154" y="245" text-anchor="end" class="ref">R7</text>
+  <text x="154" y="262" text-anchor="end" class="val">10 kΩ</text>
+
+  <!-- Wire R7 to GND -->
+  <line x1="180" y1="283" x2="180" y2="312" class="wire"/>
+  <!-- GND Symbol 1 -->
+  <line x1="164" y1="312" x2="196" y2="312" class="wire"/>
+  <line x1="170" y1="318" x2="190" y2="318" class="wire"/>
+  <line x1="175" y1="324" x2="185" y2="324" class="wire"/>
+  <text x="180" y="342" text-anchor="middle" class="val">GND</text>
+
+  <!-- C3 (100 nF) Branch -->
+  <line x1="290" y1="188" x2="290" y2="242" class="wire"/>
+  <line x1="272" y1="242" x2="308" y2="242" class="cap"/>
+  <line x1="272" y1="254" x2="308" y2="254" class="cap"/>
+  <text x="318" y="244" class="ref">C3</text>
+  <text x="318" y="261" class="val">100 nF</text>
+  <line x1="290" y1="254" x2="290" y2="312" class="wire"/>
+  <!-- GND Symbol 2 -->
+  <line x1="274" y1="312" x2="306" y2="312" class="wire"/>
+  <line x1="280" y1="318" x2="300" y2="318" class="wire"/>
+  <line x1="285" y1="324" x2="295" y2="324" class="wire"/>
+  <text x="290" y="342" text-anchor="middle" class="val">GND</text>
+
+  <!-- Signal Label Flag on Wire -->
+  <polygon points="335,176 385,176 393,188 385,200 335,200" class="port"/>
+  <text x="362" y="192" text-anchor="middle" font-size="11.5" font-weight="700" fill="#9a6700">PC0</text>
+
+  <!-- ATmega328P Block -->
+  <rect x="405" y="140" width="185" height="96" class="mcu"/>
+  <text x="497" y="166" text-anchor="middle" class="pin">ATmega328P (U1)</text>
+  <text x="418" y="192" class="val">Pin 23: PC0 / ADC0</text>
+  <text x="418" y="212" class="note">Vref = AVCC (3.30 V)</text>
+  <text x="418" y="227" class="note">DIDR0 |= (1 &lt;&lt; ADC0D)</text>
+
+  <!-- Annotations / Formula Box -->
+  <rect x="370" y="262" width="220" height="86" class="formula-box"/>
+  <text x="382" y="283" class="formula" font-weight="700">Relación: 10 / 340 (1:34)</text>
+  <text x="382" y="303" class="note">• Con VIN = 4.2 V → V_PC0 = 0.124 V</text>
+  <text x="382" y="321" class="note">• Con VIN = 6.0 V → V_PC0 = 0.176 V</text>
+  <text x="382" y="339" class="note">• Corriente divisor: ~12 µA @ 4.2 V</text>
+</svg>
