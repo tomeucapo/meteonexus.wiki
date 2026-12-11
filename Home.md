@@ -1,6 +1,6 @@
-# ATmega328P Weather Station Wiki
+# Meteonexus Wiki
 
-Welcome to the documentation wiki for the **ATmega328P Weather Station** — an 8 MHz AVR-based meteorological station with local wind, rain, temperature, humidity, and barometric pressure sensors, an SSD1306 OLED display with weather-icon forecasting, I²C EEPROM datalogging, and battery-powered **SX127x (RFM95W) LoRa remote sensor nodes**.
+Welcome to the documentation wiki for the **Meteonexus Weather Station** — an 8 MHz AVR-based meteorological station with local wind, rain, temperature, humidity, and barometric pressure sensors, an SSD1306 OLED display with weather-icon forecasting, I²C EEPROM datalogging, and battery-powered **SX127x (RFM95W) LoRa remote sensor nodes**.
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/tomeucapo/atmega328weatherstation/main/images/all_system.jpg" alt="Complete ATmega328P weather station system running" width="700">
