@@ -138,6 +138,7 @@ forecast = false           # PRED: text field; disabled by default
 
 [output]
 format = influx            # influx | json
+schema = wide              # wide | narrow (see "Seeing all metrics in Grafana")
 include_timestamp = true   # epoch ns; false = Telegraf reception time
 debug = false
 ```
@@ -182,6 +183,47 @@ Semantics worth knowing:
 * **`forecast`** is a *string* field (`PRED: TIEMPO ESTABLE`, …): handy for
   dashboards/alerts, not aggregable — hence disabled by default
   (`sensors.forecast`).
+
+### Seeing all metrics in Grafana (wide vs narrow schema)
+
+The default `wide` schema puts several fields in each point — the normal
+InfluxDB shape, and the Line Protocol is verified correct (Telegraf parses
+every line and field). But note how Grafana/Flux works: a query selects
+**one `_field` at a time**, so the other fields of the same point are
+invisible until you change the filter — this is usually why "not all
+metrics show up":
+
+```flux
+from(bucket: "weather")
+  |> range(start: -24h)
+  |> filter(fn: (r) => r._measurement == "weather")
+  |> filter(fn: (r) => r._field == "wind_kmh")        // ← change me per metric
+```
+
+If you prefer every metric as its own series in a single query, set
+`output.schema = narrow` (`--schema narrow`). The collector then emits one
+point per metric, with the metric name in a `field` tag and a single
+`value` field:
+
+```text
+weather,field=wind_kmh,station=base value=12.345 1797188394006470723
+weather,field=rain_count,station=base value=123i 1797188394006470723
+weather_remote,field=temp_c,node=1,station=base value=8.3 1797188394006470723
+```
+
+One query now returns all of them (group/select by the `field` tag):
+
+```flux
+from(bucket: "weather")
+  |> range(start: -24h)
+  |> filter(fn: (r) => r._measurement == "weather" and r._field == "value")
+  |> group(columns: ["field", "station"])
+```
+
+Types stay per-series in narrow mode (ints for `rain_count`/`age_s`/`seq`,
+floats/bools/strings for the rest), so there are no field-type conflicts.
+Switching schema changes the stored series — pick one and keep dashboards
+consistent with it.
 
 ## Troubleshooting
 
