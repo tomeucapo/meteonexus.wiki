@@ -1,0 +1,162 @@
+# Metrics Pipeline: Telegraf & InfluxDB
+
+The master's UART is the integration point for long-term monitoring. A small,
+configurable Python collector (`tools/` in the repository) polls the station
+over the FT232 USB-serial link, parses the `GET …` replies and prints
+**InfluxDB Line Protocol** on stdout. Telegraf reads that stream and forwards
+it to InfluxDB (and from there to Grafana, alerts, …):
+
+```text
++------------------+   UART 9600 8N1   +-----------------------+   stdout   +----------+      +----------+      +----------+
+| Master station   | <---------------- | weatherstation_       | ----------> | Telegraf | ----> | InfluxDB | ----> | Grafana  |
+| (GET LOCAL …,    |   GET commands    | telegraf.py           |  Line Prot. | execd /  |      |          |      |          |
+|  GET REMOTE …)   | ----------------> | (--once / --loop)     |             | exec     |      |          |      |          |
++------------------+   replies         +-----------------------+             +----------+      +----------+      +----------+
+```
+
+## Files (`tools/` in the repository)
+
+| File | Purpose |
+| :--- | :--- |
+| `weatherstation_telegraf.py` | The collector. Python ≥ 3.8 + `pyserial` only. |
+| `weatherstation_telegraf.ini` | Example configuration (copy and adjust). |
+| `telegraf/weatherstation.conf` | Telegraf snippet: `inputs.execd` (recommended) and `inputs.exec` (alternative). |
+| `test_weatherstation_telegraf.py` | Unit tests with a fake firmware — no hardware needed. |
+
+Install the dependency with `sudo apt install python3-serial` or
+`pip install pyserial`.
+
+## Quick start (standalone, no Telegraf)
+
+```sh
+# One reading, printed as Line Protocol:
+python3 tools/weatherstation_telegraf.py --once --port /dev/ttyUSB0 --debug
+
+# Resident mode, one reading every 30 s (Ctrl-C / SIGTERM to stop):
+python3 tools/weatherstation_telegraf.py --loop --port /dev/ttyUSB0 --interval 30
+
+# JSON instead of Line Protocol (debugging/other collectors):
+python3 tools/weatherstation_telegraf.py --once --format json
+```
+
+`--debug` dumps the raw serial replies to **stderr**; stdout is reserved
+exclusively for metrics, so it is always safe to pipe/redirect.
+
+Run the tests with:
+
+```sh
+python3 -m unittest tools/test_weatherstation_telegraf.py
+```
+
+## Telegraf integration
+
+Copy `tools/telegraf/weatherstation.conf` to
+`/etc/telegraf/telegraf.d/weatherstation.conf` (adjust paths) — it contains
+both variants; pick one:
+
+* **`[[inputs.execd]]` (recommended):** Telegraf starts the script with
+  `--loop` as a long-lived service input (`signal = "none"`,
+  `data_format = "influx"`), supervises it and restarts it on failure
+  (`restart_delay`). The script opens the serial port once, polls every
+  `polling.interval` seconds and **flushes each batch immediately**. Its
+  stderr lines become Telegraf log lines (`I!`/`W!`/`E!` prefixes).
+* **`[[inputs.exec]]`:** Telegraf runs the script with `--once` at its own
+  `interval` and kills it after `timeout` (default examples use `60s` /
+  `15s`). Simpler to reason about, but it reopens the port every cycle.
+
+> ⚠️ **One owner per port:** the FT232 can only have one reader. Use either
+> execd *or* exec (and nothing else) on the same device, or every cycle will
+> fail to open `/dev/ttyUSB0`.
+
+The `[[outputs.influxdb]]` section is configured separately as usual; the
+collector only produces the input stream.
+
+## Configuration
+
+Precedence (lowest → highest): built-in defaults → INI file → environment
+variables `WEATHERSTATION_<SECTION>_<KEY>` (e.g. `WEATHERSTATION_SERIAL_PORT`,
+`WEATHERSTATION_POLLING_INTERVAL`) → command-line flags.
+
+If `--config` is omitted, the collector looks for
+`./weatherstation_telegraf.ini`, then `weatherstation_telegraf.ini` next to
+the script, then `~/.config/weatherstation/telegraf.ini`.
+
+```ini
+[serial]
+port = /dev/ttyUSB0
+baudrate = 9600
+command_timeout = 2.0      # seconds to wait for each command's reply
+
+[polling]
+mode = loop                # once | loop
+interval = 60              # seconds between readings in loop mode
+
+[station]
+name = base                # value of the `station` tag
+measurement_prefix = weather
+remote_nodes = 1, 2        # LoRa nodes to poll (firmware accepts 1 and 2)
+
+[sensors]
+wind = true
+rain = true
+ds18b20 = true
+bme = true
+remote = true
+forecast = false           # PRED: text field; disabled by default
+
+[output]
+format = influx            # influx | json
+include_timestamp = true   # epoch ns; false = Telegraf reception time
+debug = false
+```
+
+CLI flags mirror the INI keys: `--port`, `--baudrate`, `--station`,
+`--once` / `--loop`, `--interval`, `--format`, `--remote-nodes`,
+`--no-timestamp`, `--debug`.
+
+> **Choosing the interval:** local sensors refresh every ~2 s in the
+> firmware, and LoRa nodes transmit every ~64 s, so 30–60 s is a sensible
+> default. With a shorter interval watch the `age_s` field of the remote
+> measurements alternate between fresh and stale values; that is expected.
+
+## Measurements & fields
+
+Three measurements are emitted (prefix configurable via
+`station.measurement_prefix`); all points of a batch share one timestamp:
+
+```text
+weather,station=base ds18b20_ok=true,ds18b20_temp_c=21.3,rain_count=123i,rain_mm=36.9,rain_rate_mm_h=0.0,wind_kmh=12.345 1797188394006470723
+weather_bme,station=base,location=indoor dewpoint_c=10.1,humidity_pct=48.0,present=true,pressure_hpa=1013.25,temp_c=22.5 1797188394006470723
+weather_remote,station=base,node=1 age_s=12i,bad_frames=2i,battery_v=3.28,humidity_pct=55.0,link_ok=true,pressure_hpa=1013.0,seq=42i,temp_c=8.3 1797188394006470723
+weather_remote,station=base,node=2 link_ok=false 1797188394006470723
+```
+
+| Measurement | Tags | Fields | Source command |
+| :--- | :--- | :--- | :--- |
+| `weather` | `station` | `wind_kmh`, `rain_count` (i), `rain_mm`, `rain_rate_mm_h`, `ds18b20_ok`, `ds18b20_temp_c`, `forecast` (optional string) | `GET LOCAL WIND/RAIN/DS18B20/FORECAST` |
+| `weather_bme` | `station`, `location=indoor` | `temp_c`, `humidity_pct`, `pressure_hpa`, `dewpoint_c`, `present` | `GET LOCAL BME` |
+| `weather_remote` | `station`, `node` | `link_ok`, `age_s` (i), `temp_c`, `humidity_pct`, `pressure_hpa`, `battery_v`, `seq` (i), `bad_frames` (i), `lora_present` (only when the radio is absent) | `GET REMOTE <n> BME` |
+
+Semantics worth knowing:
+
+* **Failures don't drop the point.** A missing/erroring sensor is reported
+  with an `ok`/`present`/`link_ok` boolean and the remaining fields, so
+  InfluxDB series stay continuous and absences are alertable. `battery_v`
+  is omitted for v1/v2 frames that carry no battery (`NO_DATA`).
+* **`rain_count` / `rain_mm` are cumulative** since boot (or the last
+  `RESET RAIN`). Derive rain per period in Flux, e.g. sum the `difference()`
+  of `rain_mm` over the window:
+  `from(bucket:"weather") |> range(start:-1h) |> filter(fn:(r)=>r._field=="rain_mm") |> difference() |> sum()`.
+* **`forecast`** is a *string* field (`PRED: TIEMPO ESTABLE`, …): handy for
+  dashboards/alerts, not aggregable — hence disabled by default
+  (`sensors.forecast`).
+
+## Troubleshooting
+
+| Symptom | Likely cause / fix |
+| :--- | :--- |
+| `could not open port …` / *Device or resource busy* | Another process owns the FT232 (a second Telegraf input, `minicom`, …). Keep a single owner. |
+| Permission denied on `/dev/ttyUSB0` | Add your user to the `dialout` group: `sudo usermod -aG dialout $USER` (re-login required). |
+| No points at all in `--once` | Exit code is non-zero and stderr explains why; try `--debug` to see raw replies. Check port/baudrate first. |
+| Sensor fields missing but `*_ok=false` present | The sensor itself failed (DS18B20 `TEMP_ERR`, BME280 not found, LoRa link down >180 s). The collector is reporting correctly. |
+| Garbled/truncated replies | The collector reads until the firmware prompt (`> `) or `serial.command_timeout`; raise it on slow links, and try `--debug`. |

@@ -2,7 +2,7 @@
 
 ## 1. Master Serial CLI (`9600 8N1`)
 
-Connect to the master's FT232 USB-serial port at **9600 baud, 8N1**. The firmware presents an interactive prompt (`> `) with character echo; commands are terminated by `CR` or `LF` and are case-insensitive.
+Connect to the master's FT232 USB-serial port at **9600 baud, 8N1**. The firmware presents an interactive prompt (`> `) with character echo; commands are terminated by `CR` or `LF`. Commands are matched **exactly in uppercase** (e.g. `GET LOCAL WIND`); anything else is answered with `ERR`. The serial task processes only a small byte budget per scheduler tick, so a noisy RX line cannot starve the other tasks — replies may therefore be slightly delayed, never lost.
 
 | Command | Description | Example Response |
 | :--- | :--- | :--- |
@@ -15,14 +15,32 @@ Connect to the master's FT232 USB-serial port at **9600 baud, 8N1**. The firmwar
 | `GET REMOTE 1 BME` | Read remote LoRa node 1 telemetry | `EXT1_LINK=OK`, `EXT1_AGE=14 s`, `EXT1_TEMP=16.20 C`, `EXT1_HUM=62.5 %RH`, `EXT1_PRESS=1014.00 hPa`, `EXT1_BATTERY=4.12 V`, `EXT1_SEQ=42`, `EXT_BAD=0` |
 | `GET REMOTE 2 BME` | Read remote LoRa node 2 telemetry | `EXT2_LINK=OK/NO`, ... |
 | `RESET RAIN` | Zero the rain-tip counter | `RAIN RESET OK` |
-| `DUMP` | Dump all EEPROM logged records | `LOG_COUNT=...`, `LOG <HH:MM:SS> W=... T=... R=... H=... P=...`, `LOG_END` |
+| `DUMP [nodo]` | Dump EEPROM logged records in chronological order; optional `nodo` filters by node ID (`0` = master, `1..` = remotes); no argument dumps all | `LOG_COUNT=...`, `LOG <nodo> <HH:MM:SS> <wind> <temp> <rain> <hum> <press> <battery>`, `LOG_END` (magnitudes a node doesn't measure print as `-`; battery in volts, e.g. `3.28`) |
 | `VIEW` | Advance to the next OLED screen | `VIEW=TEXT`, `VIEW=BME`, `VIEW=EXT1`, `VIEW=GRAPH`, `VIEW=FORECAST` |
 | `SET MCP ON <pin>` | Turn on MCP23017 output (`A0..A6`, `B0..B7`) | `MCP_ON=A0` |
 | `SET MCP OFF <pin>` | Turn off MCP23017 output (`A0..A6`, `B0..B7`) | `MCP_OFF=B3` |
 | `LORA INIT [DETAIL]` | Re-initialize local SX127x (optional register dump) | `LORA_INIT_STATUS=OK`, `SX127X_VERSION=0x12` |
 | `LORA PROBE` | Read SX127x `RegVersion` (`0x42`) | `LORA_PROBE_VERSION=0x12 STATUS=OK` |
+| `TEST WDT` | Watchdog-report self-test: deliberately blocks the serial task; after ~8 s the watchdog resets the station and the banner (below) reports `LAST_TASK=serial` | `TEST_WDT: bloqueando hasta el watchdog`, then boot banner |
 
-*(Legacy `@GET_*` aliases such as `@GET_ANEMO`, `@GET_RAIN`, `@GET_TEMP`, `@GET_BME`, `@GET_EXT1`, `@GET_EXT2`, and `@FORECAST` are also supported).*
+> **Note:** the old `@GET_*`/`@STAT_*` command names used by the legacy host script `src/test.py` are **no longer answered** by the current firmware (they return `ERR`). Use the `GET …` commands above — the Telegraf collector in `tools/` already speaks them (see [Metrics: Telegraf & InfluxDB](Metrics-Telegraf-and-InfluxDB)).
+
+### Boot & watchdog-reset banner
+
+At power-up the UART prints `*** ATMEGA328P WEATHER 1.0` plus device-detection
+lines (`MCP23017 …`, `BME280 …`, `SX127X …`). After a **watchdog reset** it
+additionally prints:
+
+```text
+RESET=WATCHDOG
+LAST_TASK=serial STALL_MS=8123
+```
+
+`LAST_TASK` names the scheduler task that was running when the watchdog
+fired (or `NONE` if the main loop was outside any task, e.g. interrupts
+starving it) and `STALL_MS` how long it had been stuck. The marker and the
+tick counter live in `.noinit` memory so they survive the reset. See
+[Firmware & Build Guide](Firmware-and-Build-Guide) for scheduler details.
 
 ---
 

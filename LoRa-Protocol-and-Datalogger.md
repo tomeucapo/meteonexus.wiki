@@ -53,15 +53,53 @@ Packets are **17 bytes**, packed, little-endian (`lora_weather_t`):
 
 ---
 
-## 4. I²C EEPROM Datalogger (`src/weatherstation/datalogger.c`)
+## 4. I²C EEPROM Datalogger — Multi-Node (`src/weatherstation/datalogger.c`)
 
-The master logs a **24-byte record (v2)** to the external I²C EEPROM (`0x54`) periodically:
-* **Header:** Magic `0x5A16`, write index, and sample count.
-* **Record fields:**
-  * `uptime_s` (`uint32_t`) — Timestamp in seconds
-  * `wind_x10` (`int16_t`) — Wind speed ($\times 10\text{ km/h}$)
-  * `temp_x10` (`int16_t`) — Temperature ($\times 10^\circ\text{C}$)
-  * `rain_tips` (`uint32_t`) — Cumulative rain gauge tips
-  * `hum_x10` (`uint16_t`) — Relative humidity ($\times 10\%$)
-  * `press_x10` (`uint16_t`) — Pressure ($\times 10\text{ hPa}$)
-* Use the `DUMP` serial command to output all stored records in chronological order.
+The master logs **24-byte records** to the external I²C EEPROM (`0x54`,
+24LC64/24AA515 circular buffer, magic `0x5A16`) — **one record per node**:
+node `0` is the master itself (its local sensors only) and each LoRa remote
+(`1..`) logs its own BME280 readings, but only when a **new frame** (`seq`)
+arrives, so the EEPROM is never wasted on duplicates.
+
+### Record layout (`datalogger_record_t`, serialized to 24 B)
+
+| Field | Type | Description |
+| :--- | :--- | :--- |
+| `uptime_s` | `uint32_t` | Seconds since boot (monotonic tick ÷ 1000) |
+| `wind_x10` | `uint16_t` | Wind speed ($\times 10\text{ km/h}$); master only |
+| `temp_x10` | `int16_t` | Temperature ($\times 10^\circ\text{C}$) |
+| `rain_tips` | `uint32_t` | Cumulative rain gauge tips; master only |
+| `hum_x10` | `uint16_t` | Relative humidity ($\times 10\%$) |
+| `press_x10` | `uint16_t` | Pressure ($\times 10\text{ hPa}$) |
+| `battery_mv` | `uint16_t` | Remote battery in mV (v2/v1 frames report `0`) |
+| `node_id` | `uint8_t` | Originating node (`0` = master, `1..` = remotes) |
+| `flags` | `uint8_t` | Validity bitmask — which fields this node actually measures |
+
+`flags` bits: `HAS_WIND` (1<<0), `HAS_TEMP` (1<<1), `HAS_RAIN` (1<<2),
+`HAS_HUM` (1<<3), `HAS_PRESS` (1<<4), `HAS_BATTERY` (1<<5). Fields whose bit
+is clear are stored as zero so a node never leaves misleading values. The
+master sets `HAS_ALL` (0x1F, everything except battery) for its aggregated
+predictor sample and a local-only subset for its own node-0 record; remotes
+set `TEMP|HUM|PRESS` plus `BATTERY` when the frame carries it.
+
+* Use `DUMP [nodo]` to output records chronologically over UART, optionally
+  filtered by node ID (see [Serial CLI & OLED Views](Serial-CLI-and-OLED-Views)).
+  Each line is `LOG <nodo> <HH:MM:SS> <wind> <temp> <rain> <hum> <press>
+  <battery>`, with `-` for magnitudes the node doesn't measure and battery
+  in volts (e.g. `3.28`). The dump kicks the watchdog per record — a full
+  dump can exceed the 8 s timeout.
+* **Predictor aggregation** (`task_log`): the `pred_add_sample()` values mix
+  sources by priority — pressure prefers the local BME280 (0.1 hPa,
+  continuous, no link gaps), humidity prefers the outdoor remote node,
+  temperature averages DS18B20 + remote when both are available, each with
+  documented fallbacks. The OLED/forecast therefore stay sane even with a
+  node offline.
+
+### Radio sleep robustness
+
+`sx127x_sleep()` (shared driver) now verifies the mode change: standby →
+LoRa sleep → read back `OP_MODE`, falling back to FSK sleep on units that
+ignore the first request (otherwise some RFM95W samples stay in standby at
+~1.6 mA instead of sleeping at µA level). See
+[Firmware & Build Guide](Firmware-and-Build-Guide) for the remote-node
+low-power details.

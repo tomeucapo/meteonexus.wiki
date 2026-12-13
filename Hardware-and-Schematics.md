@@ -53,7 +53,8 @@ The remote node is a low-power, battery-operated board built around:
 | `PB1` | `STATUS` LED | Stays on during boot until BME280 & SX127x initialize; blinks on error |
 | `PB3` / `PB4` / `PB5` | SPI `MOSI` / `MISO` / `SCK` | RFM95W SPI bus |
 | `PC0` (`ADC0`) | Battery voltage sense | Connected to `VIN` via 330 kΩ / 10 kΩ divider + 100 nF capacitor |
-| `PC1`..`PC3` (`ADC1..3`) | Expansion header `J13` | Free analog/digital inputs |
+| `PC1` (`ADC1`) | Expansion / divider gate | Free by default; in the optional switched-divider variant (`-DVIN_DIVIDER_SWITCHED=ON`) it gates the battery divider's GND end — see below |
+| `PC2`..`PC3` (`ADC2..3`) | Expansion header `J13` | Free analog/digital inputs |
 | `PC4` / `PC5` | I²C `SDA` / `SCL` | BME280 sensor (`0x76`) and `J12` I²C header |
 | `PD1` (`TXD`) | Debug UART output | Optional 9600 8N1 diagnostics (`-DLORA_DEBUG_UART=ON`) on `J10` |
 | `PD2` | RFM95W `NSS` (`CS`) | 10 kΩ pull-up to +3.3 V for ISP isolation |
@@ -85,6 +86,14 @@ Connect a 3-position DIP switch or 2×3 jumper block between `PD5`, `PD6`, `PD7`
 </p>
 
 $$\text{VIN (mV)} = \frac{\text{ADC} \times 3300 \times (330 + 10)}{1023 \times 10}$$
+
+> **Optional switched divider:** the divider draws `VIN / 340 kΩ` (~12 µA at
+> 4.2 V) continuously. If the bottom end (junction of the 10 kΩ resistor and
+> GND) is wired to **`PC1`** instead of GND and the firmware is built with
+> `-DVIN_DIVIDER_SWITCHED=ON`, the MCU drives `PC1` low only during the ADC
+> reading (waiting ~10 ms for the 100 nF on `PC0` to settle) and leaves it in
+> high impedance the rest of the time, cutting that drain entirely. Default
+> builds keep the classic hardwired-to-GND divider shown above.
 
 ## 3. PDF Schematics
 

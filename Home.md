@@ -1,6 +1,6 @@
 # Meteonexus Wiki
 
-Welcome to the documentation wiki for the **Meteonexus Weather Station** — an 8 MHz AVR-based meteorological station with local wind, rain, temperature, humidity, and barometric pressure sensors, an SSD1306 OLED display with weather-icon forecasting, I²C EEPROM datalogging, and battery-powered **SX127x (RFM95W) LoRa remote sensor nodes**.
+Welcome to the documentation wiki for the **Meteonexus Weather Station** — an 8 MHz AVR-based meteorological station with local wind, rain, temperature, humidity, and barometric pressure sensors, an SSD1306 OLED display with weather-icon forecasting, I²C EEPROM datalogging, a watchdog-supervised cooperative scheduler, and battery-powered **SX127x (RFM95W) LoRa remote sensor nodes**. A Python collector in `tools/` streams every measurement to **Telegraf → InfluxDB → Grafana** over the master's USB-serial port (see [Metrics: Telegraf & InfluxDB](Metrics-Telegraf-and-InfluxDB)).
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/tomeucapo/atmega328weatherstation/main/images/all_system.jpg" alt="Complete ATmega328P weather station system running" width="700">
@@ -29,6 +29,12 @@ Welcome to the documentation wiki for the **Meteonexus Weather Station** — an 
 |    +-- Interactive CLI (`HELP`, `GET ...`, `DUMP`)  | SF9 / BW125 / CRC |
 +-----------------------------------------------------|-------------------+
                                                       |
++-----------------------------------------------------v-------------------+
+|  HOST (Raspberry Pi / PC): tools/weatherstation_telegraf.py            |
+|    Polls the CLI over USB-serial -> InfluxDB Line Protocol on stdout   |
+|    -> Telegraf (inputs.execd) -> InfluxDB -> Grafana                    |
++-------------------------------------------------------------------------+
+                                                      |
 +-----------------------------------------------------|-------------------+
 |                  LORA REMOTE NODES 1..8 (ATmega328P @ 3.3 V / 8 MHz)    |
 |                                                                         |
@@ -44,7 +50,8 @@ Welcome to the documentation wiki for the **Meteonexus Weather Station** — an 
 1. **[Hardware & Schematics](Hardware-and-Schematics)** — Pinouts, I²C/SPI buses, level shifting, battery voltage divider, DIP switch node ID wiring, and links to all KiCad PDF schematics.
 2. **[Firmware & Build Guide](Firmware-and-Build-Guide)** — Building the Master and Remote targets with CMake and `avr-gcc`, UART diagnostics, fuse bits, and `PROGMEM`/SRAM optimization.
 3. **[Serial CLI & OLED Views](Serial-CLI-and-OLED-Views)** — Complete serial command table, OLED screens, and the 12 Zambretti-style weather forecast states and icons.
-4. **[LoRa Protocol & Datalogger](LoRa-Protocol-and-Datalogger)** — The 17-byte LoRa v3 binary packet specification, CRC-16/CCITT, multi-node collision avoidance, and EEPROM log record structure.
+4. **[LoRa Protocol & Datalogger](LoRa-Protocol-and-Datalogger)** — The 17-byte LoRa v3 binary packet specification, CRC-16/CCITT, multi-node collision avoidance, and the multi-node EEPROM log record structure.
+5. **[Metrics: Telegraf & InfluxDB](Metrics-Telegraf-and-InfluxDB)** — The Python collector in `tools/`: configuration (INI/environment/CLI), `execd` vs `exec` integration, measurement/field reference, and troubleshooting.
 
 ## Quick Links
 
