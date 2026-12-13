@@ -71,6 +71,38 @@ both variants; pick one:
 The `[[outputs.influxdb]]` section is configured separately as usual; the
 collector only produces the input stream.
 
+## Logging: making Telegraf tell you what it does
+
+Telegraf logging is controlled by the global `[agent]` section — in the
+**main** `/etc/telegraf/telegraf.conf`, not in the `telegraf.d/` fragment
+(having two `[agent]` tables breaks startup):
+
+```toml
+[agent]
+  debug = true                                  # debug level everywhere (gathers, flushes, write errors)
+  logfile = "/var/log/telegraf/telegraf.log"    # empty = stderr / systemd journal
+  logfile_rotation_interval = "24h"
+  logfile_rotation_max_size = 52428800          # 50 MB per file
+  logfile_rotation_max_archives = 5
+```
+
+* With `debug = true` Telegraf logs every gather/flush cycle and any
+  InfluxDB write rejection (4xx/5xx) — quite verbose, hence the rotation.
+  Turn it off once the installation is stable and keep only the per-plugin
+  level (below).
+* If `logfile` is empty and Telegraf runs under systemd, the log goes to the
+  journal: `journalctl -u telegraf -f`.
+* The weatherstation `execd` snippet sets **`log_level = "debug"`** so just
+  that plugin is verbose even when the global level is not. The collector's
+  own stderr lines (`I!`/`W!`/`E!` — serial port opened, warnings, errors)
+  are relayed into the same log.
+* One-off checks without touching the config:
+  `telegraf --config … --debug` (foreground debug, Ctrl-C to stop) and
+  `telegraf --config … --test --debug` (single gather, metrics to stdout,
+  then exit).
+* `tools/telegraf/telegraf.conf.example` is a complete standalone config
+  with all of the above pre-set if you don't run the fragmented setup.
+
 ## Configuration
 
 Precedence (lowest → highest): built-in defaults → INI file → environment
