@@ -68,8 +68,22 @@ both variants; pick one:
 > execd *or* exec (and nothing else) on the same device, or every cycle will
 > fail to open `/dev/ttyUSB0`.
 
-The `[[outputs.influxdb]]` section is configured separately as usual; the
-collector only produces the input stream.
+The output section is configured separately as usual; the collector only
+produces the input stream. **The output plugin must match your server
+version** — this is a common gotcha:
+
+| Server | Telegraf output | Grafana datasource / language |
+| :--- | :--- | :--- |
+| InfluxDB **1.x** (1.6, 1.13, …) | `[[outputs.influxdb]]` with `urls` + `database` | InfluxQL |
+| InfluxDB **2.x** | `[[outputs.influxdb_v2]]` with `urls` + `token` + `organization` + `bucket` | Flux |
+
+Pointing `influxdb_v2` at a 1.x server fails every write with **404**
+(the `/api/v2/write` endpoint doesn't exist there) although the Line
+Protocol you emit is perfectly valid — check the Telegraf log (see Logging
+below) for exactly that error before blaming the format. The collector
+output itself is plain Line Protocol and is accepted unchanged by both
+generations (verified against InfluxDB 1.x: writes return 204 and every
+field is stored with the expected type).
 
 ## Logging: making Telegraf tell you what it does
 
@@ -177,9 +191,9 @@ Semantics worth knowing:
   InfluxDB series stay continuous and absences are alertable. `battery_v`
   is omitted for v1/v2 frames that carry no battery (`NO_DATA`).
 * **`rain_count` / `rain_mm` are cumulative** since boot (or the last
-  `RESET RAIN`). Derive rain per period in Flux, e.g. sum the `difference()`
-  of `rain_mm` over the window:
-  `from(bucket:"weather") |> range(start:-1h) |> filter(fn:(r)=>r._field=="rain_mm") |> difference() |> sum()`.
+  `RESET RAIN`). Derive rain per period — Flux (2.x):
+  `from(bucket:"weather") |> range(start:-1h) |> filter(fn:(r)=>r._field=="rain_mm") |> difference() |> sum()`;
+  InfluxQL (1.x): `SELECT SUM("diff") FROM (SELECT DIFFERENCE("rain_mm") AS "diff" FROM "weather" WHERE "station"='base' AND time > now() - 1h)`.
 * **`forecast`** is a *string* field (`PRED: TIEMPO ESTABLE`, …): handy for
   dashboards/alerts, not aggregable — hence disabled by default
   (`sensors.forecast`).
@@ -188,16 +202,26 @@ Semantics worth knowing:
 
 The default `wide` schema puts several fields in each point — the normal
 InfluxDB shape, and the Line Protocol is verified correct (Telegraf parses
-every line and field). But note how Grafana/Flux works: a query selects
-**one `_field` at a time**, so the other fields of the same point are
-invisible until you change the filter — this is usually why "not all
+every line and field; InfluxDB 1.x accepts the writes and stores every
+field — check with `SHOW FIELD KEYS`). But note how Grafana works: a query
+selects **one field at a time**, so the other fields of the same point are
+invisible until you change the selection — this is usually why "not all
 metrics show up":
 
 ```flux
+# InfluxDB 2.x (Flux)
 from(bucket: "weather")
   |> range(start: -24h)
   |> filter(fn: (r) => r._measurement == "weather")
   |> filter(fn: (r) => r._field == "wind_kmh")        // ← change me per metric
+```
+
+```sql
+-- InfluxDB 1.x (InfluxQL, Grafana "InfluxDB" datasource)
+SELECT "wind_kmh" FROM "weather"
+WHERE "station" = 'base' AND $timeFilter   -- ← change the field per metric
+-- all fields of a measurement at once:
+SELECT * FROM "weather_remote" WHERE "node" = '1' AND $timeFilter
 ```
 
 If you prefer every metric as its own series in a single query, set
@@ -214,10 +238,18 @@ weather_remote,field=temp_c,node=1,station=base value=8.3 1797188394006470723
 One query now returns all of them (group/select by the `field` tag):
 
 ```flux
+# InfluxDB 2.x (Flux)
 from(bucket: "weather")
   |> range(start: -24h)
   |> filter(fn: (r) => r._measurement == "weather" and r._field == "value")
   |> group(columns: ["field", "station"])
+```
+
+```sql
+-- InfluxDB 1.x (InfluxQL): one metric per query still, but "value" is the
+-- only field to select and everything is browsable by the field=: tag:
+SELECT "value" FROM "weather"
+WHERE "field" = 'wind_kmh' AND "station" = 'base' AND $timeFilter
 ```
 
 Types stay per-series in narrow mode (ints for `rain_count`/`age_s`/`seq`,
@@ -234,3 +266,5 @@ consistent with it.
 | No points at all in `--once` | Exit code is non-zero and stderr explains why; try `--debug` to see raw replies. Check port/baudrate first. |
 | Sensor fields missing but `*_ok=false` present | The sensor itself failed (DS18B20 `TEMP_ERR`, BME280 not found, LoRa link down >180 s). The collector is reporting correctly. |
 | Garbled/truncated replies | The collector reads until the firmware prompt (`> `) or `serial.command_timeout`; raise it on slow links, and try `--debug`. |
+| No weather data in Grafana, Telegraf log shows **404** on write | Output plugin/version mismatch: `[[outputs.influxdb_v2]]` against an InfluxDB **1.x** server (or vice versa). Use `[[outputs.influxdb]]` + `database` for 1.x. The Line Protocol itself is fine — direct writes to 1.x return 204. |
+| Only one metric visible per panel | Normal for the wide schema: the query selects one field (`_field` in Flux, column in InfluxQL). Change the field per panel, use `SELECT *`, or switch the collector to `schema = narrow`. |
