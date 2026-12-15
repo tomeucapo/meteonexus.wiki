@@ -22,7 +22,7 @@ it to InfluxDB (and from there to Grafana, alerts, …):
 | `weatherstation/` (package) | The collector implementation, one module per concern: `config.py` (class `Config` + INI/env/CLI loading), `models.py` (class `Point`), `client.py` (class `StationClient` — owns the serial port: lazy open on first use from `Config`, `close()`/reopen, context-manager support; a transport can be injected for tests), `protocol.py` (class `StationProtocol` — wraps a `StationClient` and exposes parsed high-level queries: `get_wind()`, `get_rain()`, `get_ds18b20()`, `get_bme()`, `get_forecast()`, `get_remote(n)`; parsing lives here, not in the transport client), `collector.py` (calls `StationProtocol` → points), `output.py` (Line Protocol/JSON, wide/narrow), `log.py` (stderr traces), `runner.py` (`--once`/`--loop` orchestration and retries only). |
 | `meteonexuscl.ini` | Example configuration (copy and adjust). |
 | `telegraf/weatherstation.conf` | Telegraf snippet: `inputs.execd` (recommended) and `inputs.exec` (alternative). |
-| `test_weatherstation_telegraf.py` | Unit tests with a fake firmware — no hardware needed. |
+| `tests/` | Unit tests with a fake firmware — no hardware needed. One module per class under test (`test_config.py`, `test_client.py`, `test_protocol.py`, `test_collector.py`, `test_output.py`, `test_structure.py`) plus shared `fakes.py` (FakeSerial + helpers). |
 
 Install the dependency with `sudo apt install python3-serial` or
 `pip install pyserial`.
@@ -46,7 +46,7 @@ exclusively for metrics, so it is always safe to pipe/redirect.
 Run the tests with:
 
 ```sh
-python3 -m unittest tools/test_weatherstation_telegraf.py
+python3 -m unittest discover -s tools/tests -t tools
 ```
 
 ## Telegraf integration
