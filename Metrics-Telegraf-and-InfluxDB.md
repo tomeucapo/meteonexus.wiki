@@ -20,7 +20,7 @@ it to InfluxDB (and from there to Grafana, alerts, …):
 | :--- | :--- |
 | `meteonexuscl.py` | The executable entry point Telegraf calls — it owns the CLI (`build_parser()`/`main()`) directly and imports the package internals. Python ≥ 3.8 + `pyserial` only. |
 | `weatherstation/` (package) | The collector implementation, one module per concern: `config.py` (class `Config` + INI/env/CLI loading), `models.py` (class `Point`), `client.py` (class `StationClient` — owns the serial port: lazy open on first use from `Config`, `close()`/reopen, context-manager support; a transport can be injected for tests), `protocol.py` (class `StationProtocol` — wraps a `StationClient` and exposes parsed high-level queries: `get_wind()`, `get_rain()`, `get_ds18b20()`, `get_bme()`, `get_forecast()`, `get_remote(n)`; parsing lives here, not in the transport client), `collector.py` (calls `StationProtocol` → points), `output.py` (Line Protocol/JSON, wide/narrow), `log.py` (stderr traces), `runner.py` (`--once`/`--loop` orchestration and retries only). |
-| `weatherstation_telegraf.ini` | Example configuration (copy and adjust). |
+| `meteonexuscl.ini` | Example configuration (copy and adjust). |
 | `telegraf/weatherstation.conf` | Telegraf snippet: `inputs.execd` (recommended) and `inputs.exec` (alternative). |
 | `test_weatherstation_telegraf.py` | Unit tests with a fake firmware — no hardware needed. |
 
@@ -125,7 +125,7 @@ variables `WEATHERSTATION_<SECTION>_<KEY>` (e.g. `WEATHERSTATION_SERIAL_PORT`,
 `WEATHERSTATION_POLLING_INTERVAL`) → command-line flags.
 
 If `--config` is omitted, the collector looks for
-`./weatherstation_telegraf.ini`, then `weatherstation_telegraf.ini` next to
+`./meteonexuscl.ini`, then `meteonexuscl.ini` next to
 the script, then `~/.config/weatherstation/telegraf.ini`.
 
 ```ini
