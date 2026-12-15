@@ -18,7 +18,7 @@ it to InfluxDB (and from there to Grafana, alerts, …):
 
 | File | Purpose |
 | :--- | :--- |
-| `weatherstation_telegraf.py` | The executable entry point Telegraf calls — it owns the CLI (`build_parser()`/`main()`) directly and imports the package internals. Python ≥ 3.8 + `pyserial` only. |
+| `meteonexuscl.py` | The executable entry point Telegraf calls — it owns the CLI (`build_parser()`/`main()`) directly and imports the package internals. Python ≥ 3.8 + `pyserial` only. |
 | `weatherstation/` (package) | The collector implementation, one module per concern: `config.py` (class `Config` + INI/env/CLI loading), `models.py` (class `Point`), `client.py` (class `StationClient` — owns the serial port: lazy open on first use from `Config`, `close()`/reopen, context-manager support; a transport can be injected for tests), `protocol.py` (class `StationProtocol` — wraps a `StationClient` and exposes parsed high-level queries: `get_wind()`, `get_rain()`, `get_ds18b20()`, `get_bme()`, `get_forecast()`, `get_remote(n)`; parsing lives here, not in the transport client), `collector.py` (calls `StationProtocol` → points), `output.py` (Line Protocol/JSON, wide/narrow), `log.py` (stderr traces), `runner.py` (`--once`/`--loop` orchestration and retries only). |
 | `weatherstation_telegraf.ini` | Example configuration (copy and adjust). |
 | `telegraf/weatherstation.conf` | Telegraf snippet: `inputs.execd` (recommended) and `inputs.exec` (alternative). |
@@ -31,13 +31,13 @@ Install the dependency with `sudo apt install python3-serial` or
 
 ```sh
 # One reading, printed as Line Protocol:
-python3 tools/weatherstation_telegraf.py --once --port /dev/ttyUSB0 --debug
+python3 tools/meteonexuscl.py --once --port /dev/ttyUSB0 --debug
 
 # Resident mode, one reading every 30 s (Ctrl-C / SIGTERM to stop):
-python3 tools/weatherstation_telegraf.py --loop --port /dev/ttyUSB0 --interval 30
+python3 tools/meteonexuscl.py --loop --port /dev/ttyUSB0 --interval 30
 
 # JSON instead of Line Protocol (debugging/other collectors):
-python3 tools/weatherstation_telegraf.py --once --format json
+python3 tools/meteonexuscl.py --once --format json
 ```
 
 `--debug` dumps the raw serial replies to **stderr**; stdout is reserved
