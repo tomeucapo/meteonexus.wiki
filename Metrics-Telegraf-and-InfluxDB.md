@@ -18,7 +18,8 @@ it to InfluxDB (and from there to Grafana, alerts, …):
 
 | File | Purpose |
 | :--- | :--- |
-| `weatherstation_telegraf.py` | The collector. Python ≥ 3.8 + `pyserial` only. |
+| `weatherstation_telegraf.py` | Thin launcher (entry point, backward compatible). Python ≥ 3.8 + `pyserial` only. |
+| `weatherstation/` (package) | The collector implementation, one module per concern: `config.py` (class `Config` + INI/env/CLI loading), `models.py` (class `Point`), `client.py` (class `StationClient`, UART), `parsers.py` (`GET …` reply parsing), `collector.py` (queries → points), `output.py` (Line Protocol/JSON, wide/narrow), `log.py` (stderr traces), `runner.py` (`--once`/`--loop` engines), `cli.py` (argument parsing / `main()`). |
 | `weatherstation_telegraf.ini` | Example configuration (copy and adjust). |
 | `telegraf/weatherstation.conf` | Telegraf snippet: `inputs.execd` (recommended) and `inputs.exec` (alternative). |
 | `test_weatherstation_telegraf.py` | Unit tests with a fake firmware — no hardware needed. |
